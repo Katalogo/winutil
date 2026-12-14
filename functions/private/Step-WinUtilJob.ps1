@@ -40,6 +40,12 @@ function Step-WinUtilJob {
         [switch]$Hide
     )
 
+    if (-not $Hide -and $null -ne $sync -and $null -ne $sync.Remote -and $sync.Remote.Running -and $sync.Remote.ActiveJobId -and $sync.Remote.ActiveJobSource -eq "desktop") {
+        if (Get-Command Update-WinUtilRemoteDesktopProgress -ErrorAction SilentlyContinue) {
+            try { Update-WinUtilRemoteDesktopProgress -JobId $sync.Remote.ActiveJobId -Status $Status -Percent $Percent } catch { Write-Verbose $_ }
+        }
+    }
+
     # With no window every update is thrown away, and a window closed over running work counts
     # as none: its dispatcher accepts posts and discards them. The console is what is left.
     if (-not (Test-WinUtilUIAlive)) {

@@ -10,7 +10,15 @@ function Invoke-WPFInstallUpgrade {
 
     #>
 
-    param([string]$ManagerPreference = $sync.preferences.packagemanager)
+    param(
+        [string]$ManagerPreference = $sync.preferences.packagemanager,
+        [string[]]$PackageIds = @()
+    )
+
+    if (Get-Command Invoke-WinUtilUpgradeBatch -ErrorAction SilentlyContinue) {
+        Invoke-WinUtilUpgradeBatch -ManagerPreference $ManagerPreference -PackageIds $PackageIds
+        return
+    }
 
     # Queued work receives the preference selected when the user requested the upgrade.
     if ($ManagerPreference -eq "Choco") {

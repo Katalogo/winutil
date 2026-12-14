@@ -10,7 +10,11 @@ param (
     [string]$Config,
     [ValidateSet("Standard", "Minimal", "Advanced", "")]
     [string]$Preset,
-    [switch]$Offline
+    [switch]$Offline,
+    [switch]$Remote,
+    [ValidateRange(1, 65535)]
+    [int]$RemotePort = 48720,
+    [switch]$DryRun
 )
 
 function Test-WinUtilOwnsFileProcess {
@@ -254,6 +258,49 @@ $sync.selectedTweaks = [System.Collections.Generic.List[string]]::new()
 $sync.selectedToggles = [System.Collections.Generic.List[string]]::new()
 $sync.selectedFeatures = [System.Collections.Generic.List[string]]::new()
 $sync.currentTab = "Install"
+$sync.Remote = [Hashtable]::Synchronized(@{
+    Enabled             = [bool]$Remote
+    Port                = $RemotePort
+    DryRun              = [bool]$DryRun
+    Running             = $false
+    Listener            = $null
+    ServerPowerShell    = $null
+    ServerHandle        = $null
+    ServerRunspace      = $null
+    WorkerPowerShell    = $null
+    WorkerHandle        = $null
+    WorkerRunspace      = $null
+    BatcherPowerShell   = $null
+    BatcherHandle       = $null
+    BatcherRunspace     = $null
+    SseRunspacePool     = $null
+    StopRequested       = $false
+    FirewallRuleName    = "WinUtil-Remote-Temp"
+    BaseUrls            = @()
+    PairToken           = $null
+    PairTokenExpiresAt  = $null
+    PairTokenConsumed   = $false
+    FailedPairAttempts  = [System.Collections.Generic.List[datetime]]::new()
+    SessionId           = $null
+    SessionToken        = $null
+    PairedDeviceName    = $null
+    PairedClientVersion = $null
+    PairedAt            = $null
+    JobSeq              = 0
+    Jobs                = [System.Collections.Generic.List[object]]::new()
+    JobQueue            = [System.Collections.Generic.List[string]]::new()
+    QueueSignal         = [System.Threading.AutoResetEvent]::new($false)
+    ActiveJobId         = $null
+    EventSeq            = 0
+    EventBuffer         = [System.Collections.Generic.List[object]]::new()
+    EventMaxSize        = 500
+    SseClients          = [System.Collections.Generic.List[object]]::new()
+    LogBatch            = [System.Collections.Generic.List[object]]::new()
+    ModalWindow         = $null
+    Lock                = [object]::new()
+    EventLock           = [object]::new()
+    LogBatchLock        = [object]::new()
+})
 
 $dateTime = Get-Date -Format "yyyy-MM-dd_HH-mm-ss"
 $winutildir = "$env:LocalAppData\winutil"

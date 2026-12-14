@@ -185,6 +185,7 @@ function Start-WinUtilUserInterface {
 
         # Past the prompt the window is closing for good, and nothing queued may start after it
         $null = Clear-WinUtilJobQueue
+        Stop-WinUtilRemoteServer -NoWait
 
         # Work that is meant to outlive the window needs the pool it is running on. main.ps1
         # waits for it and shuts the pool down once it is done.
@@ -324,6 +325,7 @@ function Start-WinUtilUserInterface {
         $sync["Form"].Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [action]{ Initialize-WinUtilRunspacePool | Out-Null }) | Out-Null
         $sync["Form"].Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [action]{
             Set-WinUtilTaskbaritem -overlay "logo"
+            Update-WinUtilRemoteUIStatus
         }) | Out-Null
         $sync["Form"].Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [action]{ Start-WinUtilTabWarmup }) | Out-Null
     })

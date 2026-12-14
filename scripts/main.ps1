@@ -118,6 +118,15 @@ if ($Preset -or $Config) {
 # thread failed with. Work started from the interface goes to the worker pool through
 # Start-WinUtilJob, so neither the window nor this thread is ever blocked by it.
 
+if ($sync.Remote -and $sync.Remote.Enabled) {
+    try {
+        Start-WinUtilRemoteServer | Out-Null
+    } catch {
+        Write-WinUtilErrorRecord -ErrorRecord $_ -Component "Remote" -Context "Starting remote host server"
+        Write-Host "WinUtil Remote could not start: $($_.Exception.Message)" -ForegroundColor Red
+    }
+}
+
 $sync.UIRunspace = [runspacefactory]::CreateRunspace($Host, (New-WinUtilSessionState))
 $sync.UIRunspace.ApartmentState = "STA"
 $sync.UIRunspace.ThreadOptions = "ReuseThread"
@@ -156,6 +165,8 @@ $sync.Remove("UIRunspace")
 # The window may have been closed over a job that the user chose to let finish. It is still on
 # the worker pool, so the pool cannot be closed until it is done.
 Wait-WinUtilRemainingWork
+
+Stop-WinUtilRemoteServer
 
 Close-WinUtilRunspacePool
 [System.GC]::Collect()

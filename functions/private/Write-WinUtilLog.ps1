@@ -53,6 +53,17 @@ function Write-WinUtilLog {
     if (-not $FileOnly) {
         Write-WinUtilHost $line
     }
+
+    if ($null -ne $sync -and $null -ne $sync.Remote -and $sync.Remote.Running -and $sync.Remote.ActiveJobId -and $sync.Remote.ActiveJobSource -eq "desktop" -and [bool](Get-Variable -Name WinUtilIsJobWorker -Scope Global -ValueOnly -ErrorAction SilentlyContinue) -and $Component -ne "Remote") {
+        if (Get-Command Add-WinUtilRemoteLogLine -ErrorAction SilentlyContinue) {
+            try {
+                $stream = if ($Level -in @("ERROR", "WARN")) { "stderr" } else { "stdout" }
+                Add-WinUtilRemoteLogLine -JobId $sync.Remote.ActiveJobId -Stream $stream -Line "[$Component] $Message"
+            } catch {
+                Write-Verbose "Failed to forward desktop log line to remote: $($_.Exception.Message)"
+            }
+        }
+    }
 }
 
 # Opens the session log once for every runspace to share. Others can still read it, e.g. the environment report.

@@ -538,6 +538,7 @@ Describe "XAML and sync wiring" {
             "InstallAppEntriesRendered",
             "BuildingBeforeShow",
             "FontScaleFactor",
+            "Remote",
             "Win11ISOImageInfo",
             "Win11ISODriveLetter",
             "Win11ISOWimPath",

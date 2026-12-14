@@ -211,5 +211,6 @@ function Invoke-WPFButtonAction {
             }
         }
         "WPFselectedAppsButton" {$sync.selectedAppsPopup.IsOpen = -not $sync.selectedAppsPopup.IsOpen}
+        "WPFMobileRemoteButton" {Invoke-WPFMobileRemote}
     }
 }

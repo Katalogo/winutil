@@ -1217,6 +1217,23 @@
                             </StackPanel>
                         </Border>
                     </Popup>
+                    <Button Name="WPFMobileRemoteButton"
+                        Style="{StaticResource HoverButtonStyle}"
+                        BorderBrush="Transparent"
+                        Background="Transparent"
+                        Foreground="{DynamicResource MainForegroundColor}"
+                        Height="{DynamicResource IconButtonSize}"
+                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Margin="0,0,6,0"
+                        Padding="6,0,6,0"
+                        ToolTip="Mobile Remote Control"
+                        AutomationProperties.Name="Mobile Remote">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource SettingsIconFontSize}" VerticalAlignment="Center" Text="&#xE8EA;"/>
+                            <TextBlock Name="WPFMobileRemoteLabel" Text="Mobile Remote" FontSize="{DynamicResource ButtonFontSize}" VerticalAlignment="Center" Margin="5,0,0,0"/>
+                            <Ellipse Name="WPFMobileRemoteStatusDot" Width="8" Height="8" VerticalAlignment="Center" Margin="5,0,0,0" Fill="{DynamicResource ToggleButtonOffColor}"/>
+                        </StackPanel>
+                    </Button>
                     <Button Name="ThemeButton"
                         Style="{StaticResource HoverButtonStyle}"
                         BorderBrush="Transparent"

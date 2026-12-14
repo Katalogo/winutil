@@ -34,7 +34,7 @@ function Start-WinUtilNextQueuedJob {
 
     Write-WinUtilLog -Component $next.Name -Message "Starting queued $($next.Name) job."
     # FromQueue clears the handoff in the same lock that claims the slot, or when it refuses
-    Start-WinUtilJob -Name $next.Name -Description $next.Description -ScriptBlock ([scriptblock]::Create($next.ScriptBlock)) -Parameters $next.Parameters -DisableAppList:$next.DisableAppList -FromQueue
+    Start-WinUtilJob -Name $next.Name -Description $next.Description -ScriptBlock ([scriptblock]::Create($next.ScriptBlock)) -Parameters $next.Parameters -DisableAppList:$next.DisableAppList -FromQueue -RemoteJobId $next.RemoteJobId
 }
 
 function Reset-WinUtilJobHandoff {
@@ -131,6 +131,9 @@ function Remove-WinUtilQueuedJob {
     }
 
     if ($removed) {
+        if ($removed.PSObject.Properties["RemoteJobId"] -and -not [string]::IsNullOrWhiteSpace($removed.RemoteJobId) -and (Get-Command Stop-WinUtilRemoteDesktopQueuedJob -ErrorAction SilentlyContinue)) {
+            try { Stop-WinUtilRemoteDesktopQueuedJob -JobId $removed.RemoteJobId } catch { Write-Verbose $_ }
+        }
         Write-WinUtilLog -Component $removed.Name -Message "Cancelled queued $($removed.Name) job."
         Update-WinUtilJobQueueUI
     }

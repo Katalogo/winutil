@@ -57,7 +57,9 @@ function Start-WinUtilJob {
 
         [switch]$QueueIfBusy,
 
-        [switch]$FromQueue
+        [switch]$FromQueue,
+
+        [string]$RemoteJobId
     )
 
     if ($sync.ShuttingDown -or $sync.FinishInConsole) {
@@ -117,7 +119,7 @@ function Start-WinUtilJob {
                 $duplicate = $sync.JobQueue[$sync.JobQueue.Count - 1].Signature -eq $signature
             }
             if ($QueueIfBusy -and -not $duplicate) {
-                $sync.JobQueue.Add([pscustomobject]@{
+                $queuedEntry = [pscustomobject]@{
                     Id = [guid]::NewGuid().ToString()
                     Signature = $signature
                     Name = $Name
@@ -125,7 +127,9 @@ function Start-WinUtilJob {
                     ScriptBlock = $ScriptBlock.ToString()
                     Parameters = $Parameters
                     DisableAppList = [bool]$DisableAppList
-                })
+                    RemoteJobId = $null
+                }
+                $sync.JobQueue.Add($queuedEntry)
                 $queuePosition = $sync.JobQueue.Count
             }
         } else {
@@ -143,6 +147,13 @@ function Start-WinUtilJob {
     }
 
     if ($queuePosition -gt 0) {
+        if ($null -ne $sync.Remote -and $sync.Remote.Running -and (Get-Command Register-WinUtilRemoteDesktopJob -ErrorAction SilentlyContinue)) {
+            try {
+                $queuedEntry.RemoteJobId = Register-WinUtilRemoteDesktopJob -Name $Name -Description $Description -Parameters $Parameters -DesktopQueueId $queuedEntry.Id -QueuedOnly
+            } catch {
+                Write-Verbose "Could not mirror queued desktop job to remote: $($_.Exception.Message)"
+            }
+        }
         Write-WinUtilLog -Component $Name -Message "$Name queued behind $blockedBy, position $queuePosition."
         Invoke-WPFUIThread -Async -ScriptBlock { Update-WinUtilJobQueueUI }
         return $null
@@ -154,6 +165,13 @@ function Start-WinUtilJob {
     }
 
     $label = if ($Description) { $Description } else { $Name }
+    if ($null -ne $sync.Remote -and $sync.Remote.Running -and (Get-Command Register-WinUtilRemoteDesktopJob -ErrorAction SilentlyContinue)) {
+        try {
+            $RemoteJobId = Register-WinUtilRemoteDesktopJob -Name $Name -Description $Description -Parameters $Parameters -ExistingJobId $RemoteJobId
+        } catch {
+            Write-Verbose "Could not mirror desktop job to remote: $($_.Exception.Message)"
+        }
+    }
     try {
         $timingStartIndex = if ($sync.StepTimings) { $sync.StepTimings.Count } else { 0 }
 
@@ -194,9 +212,10 @@ function Start-WinUtilJob {
             ("JobRestoresAppList", [bool]$DisableAppList),
             ("JobWorkingArea", $jobWorkingArea),
             ("JobToken", $jobToken),
-            ("TimingStartIndex", $timingStartIndex)
+            ("TimingStartIndex", $timingStartIndex),
+            ("RemoteJobId", $RemoteJobId)
         ) -ScriptBlock {
-        param($JobName, $JobLabel, $JobBody, $JobParameters, $JobRestoresAppList, $JobWorkingArea, $JobToken, $TimingStartIndex)
+        param($JobName, $JobLabel, $JobBody, $JobParameters, $JobRestoresAppList, $JobWorkingArea, $JobToken, $TimingStartIndex, $RemoteJobId)
 
         # Marks this runspace as the one doing the work, so a pause holds here and not in
         # whoever asked for it
@@ -228,14 +247,23 @@ function Start-WinUtilJob {
                 Write-WinUtilLog -Level "WARN" -Component $JobName -Message "$JobName job finished in $($jobClock.ElapsedMilliseconds) ms with $newErrors error(s)."
                 Write-WinUtilJobBanner -Message "$JobLabel finished with $newErrors error(s), see the log" -Level "ERROR"
                 Step-WinUtilJob -Status "$JobName finished with $newErrors error(s)" -Percent 100 -State "Paused" -Overlay "warning"
+                if ($RemoteJobId -and (Get-Command Complete-WinUtilRemoteDesktopJob -ErrorAction SilentlyContinue)) {
+                    try { Complete-WinUtilRemoteDesktopJob -JobId $RemoteJobId -Status "failed" -DurationMs ([int]$jobClock.ElapsedMilliseconds) -ErrorMessage "$JobName finished with $newErrors error(s)." } catch { Write-Verbose $_ }
+                }
             } elseif ($newWarnings -gt 0) {
                 Write-WinUtilLog -Level "WARN" -Component $JobName -Message "$JobName job finished in $($jobClock.ElapsedMilliseconds) ms with $newWarnings warning(s)."
                 Write-WinUtilJobBanner -Message "$JobLabel finished with $newWarnings warning(s), see the log"
                 Step-WinUtilJob -Status "$JobName finished with $newWarnings warning(s)" -Percent 100 -State "Paused" -Overlay "warning"
+                if ($RemoteJobId -and (Get-Command Complete-WinUtilRemoteDesktopJob -ErrorAction SilentlyContinue)) {
+                    try { Complete-WinUtilRemoteDesktopJob -JobId $RemoteJobId -Status "completed" -DurationMs ([int]$jobClock.ElapsedMilliseconds) } catch { Write-Verbose $_ }
+                }
             } else {
                 Write-WinUtilLog -Component $JobName -Message "$JobName job finished in $($jobClock.ElapsedMilliseconds) ms."
                 Write-WinUtilJobBanner -Message "$JobLabel finished"
                 Step-WinUtilJob -Status "$JobName finished" -Percent 100 -State "None" -Overlay "checkmark"
+                if ($RemoteJobId -and (Get-Command Complete-WinUtilRemoteDesktopJob -ErrorAction SilentlyContinue)) {
+                    try { Complete-WinUtilRemoteDesktopJob -JobId $RemoteJobId -Status "completed" -DurationMs ([int]$jobClock.ElapsedMilliseconds) } catch { Write-Verbose $_ }
+                }
             }
         } catch {
             $jobClock.Stop()
@@ -245,6 +273,9 @@ function Start-WinUtilJob {
             Write-WinUtilErrorRecord -ErrorRecord $_ -Component $JobName -Context "$JobName failed after $($jobClock.ElapsedMilliseconds) ms" -DetailOnly:$errorAlreadyReported
             Write-WinUtilJobBanner -Message "$JobLabel failed: $($_.Exception.Message)" -Level "ERROR"
             Step-WinUtilJob -Status "$JobName failed" -Percent 100 -State "Error" -Overlay "warning"
+            if ($RemoteJobId -and (Get-Command Complete-WinUtilRemoteDesktopJob -ErrorAction SilentlyContinue)) {
+                try { Complete-WinUtilRemoteDesktopJob -JobId $RemoteJobId -Status "failed" -DurationMs ([int]$jobClock.ElapsedMilliseconds) -ErrorMessage $_.Exception.Message } catch { Write-Verbose $_ }
+            }
         } finally {
             $jobResult = [pscustomobject]@{
                 Token = $JobToken
@@ -311,6 +342,9 @@ function Start-WinUtilJob {
             $sync.LastJobResult = [pscustomobject]@{ Token = $jobToken; Errors = 1; Warnings = 0 }
             Write-WinUtilJobBanner -Message "$label could not start" -Level "ERROR"
             Step-WinUtilJob -Status "$Name could not start" -Percent 100 -State "Error" -Overlay "warning"
+            if ($RemoteJobId -and (Get-Command Complete-WinUtilRemoteDesktopJob -ErrorAction SilentlyContinue)) {
+                try { Complete-WinUtilRemoteDesktopJob -JobId $RemoteJobId -Status "failed" -ErrorMessage $scheduleError.Exception.Message } catch { Write-Verbose $_ }
+            }
         } catch {
             Write-WinUtilLog -Level "WARN" -Component $Name -Message "Could not report that $Name failed to start: $($_.Exception.Message)"
         } finally {
